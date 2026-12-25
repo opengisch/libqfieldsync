@@ -66,7 +66,7 @@ class ProjectConfig:
     force_stamping = pfield(bool, "/forceStamping", False)
     map_themes_active_layer = pfield(dict, "/mapThemesActiveLayers", dict)
     maximum_image_width_height = pfield(int, "/maximumImageWidthHeight", 0)
-    image_compression_quality = pfield(int, "/imageCompressionQuality", 0)
+    image_compression_quality = pfield(int, "/imageCompressionQuality", -1)
     force_auto_push = pfield(bool, "/forceAutoPush", False)
     force_auto_push_interval_mins = pfield(int, "/forceAutoPushIntervalMins", 30)
     base_map_tile_size = pfield(int, "/baseMapTileSize", 1024)
