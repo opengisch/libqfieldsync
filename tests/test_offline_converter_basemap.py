@@ -42,6 +42,7 @@ from qgis.core import (
     QgsVectorFileWriter,
     QgsVectorLayer,
 )
+from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QThreadPool
 from qgis.testing import start_app
 
@@ -95,13 +96,15 @@ class OfflineConverterBasemapTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        QThreadPool.globalInstance().waitForDone()
         QgsProject.instance().clear()
+        for widget in QgsApplication.allWidgets():
+            if isinstance(widget, QgsMapCanvas):
+                widget.waitWhileRendering()
+
+        QThreadPool.globalInstance().waitForDone()
         gc.collect()
-        QCoreApplication.processEvents()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         QgsCoordinateTransform.invalidateCache()
-        QgsCoordinateReferenceSystem.invalidateCache()
 
     def setUp(self):
         QgsProject.instance().clear()
@@ -111,7 +114,6 @@ class OfflineConverterBasemapTest(unittest.TestCase):
     def tearDown(self):
         QgsProject.instance().clear()
         gc.collect()
-        QCoreApplication.processEvents()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         shutil.rmtree(self.source_dir)
         shutil.rmtree(self.target_dir)
