@@ -17,6 +17,7 @@
  ***************************************************************************/
 """
 
+import gc
 import shutil
 import tempfile
 import unittest
@@ -35,7 +36,7 @@ from qgis.core import (
     QgsVectorFileWriter,
     QgsVectorLayer,
 )
-from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QMetaType
 from qgis.testing import start_app
 
 from libqfieldsync.layer import SyncAction
@@ -88,6 +89,14 @@ def _vr_cfg(lid: str, target: Optional[QgsVectorLayer] = None) -> dict[str, Any]
 
 
 class OfflineConverterValueRelationTest(unittest.TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        QgsProject.instance().clear()
+        gc.collect()
+        QCoreApplication.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QgsCoordinateReferenceSystem.invalidateCache()
+
     def setUp(self):
         QgsProject.instance().clear()
         self.source_dir = Path(tempfile.mkdtemp())
@@ -95,6 +104,9 @@ class OfflineConverterValueRelationTest(unittest.TestCase):
 
     def tearDown(self):
         QgsProject.instance().clear()
+        gc.collect()
+        QCoreApplication.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         shutil.rmtree(self.source_dir, ignore_errors=True)
         shutil.rmtree(self.target_dir, ignore_errors=True)
 
