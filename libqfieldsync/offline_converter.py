@@ -534,13 +534,70 @@ class OfflineConverter(QObject):
             if o_ews.type() == "ValueRelation":
                 self.post_process_value_relation_fields(e_layer, o_field)
 
+    def _resolve_exported_layer_id(
+        self, project: QgsProject, o_referenced_layer_id: str
+    ) -> Optional[str]:
+        o_layer_data = self.__layer_data_by_id[o_referenced_layer_id]
+        layers = [
+            layer
+            for layer in project.mapLayers().values()
+            if layer.type() == o_layer_data["type"]
+        ]
+
+        id_matchers = (
+            lambda layer: layer.id() == o_referenced_layer_id,
+            lambda layer: (
+                o_referenced_layer_id
+                in (
+                    layer.customProperty("QFieldSync/remoteLayerId"),
+                    layer.customProperty("remoteLayerId"),
+                )
+            ),
+        )
+        for matcher in id_matchers:
+            for layer in layers:
+                if matcher(layer):
+                    return layer.id()
+
+        fallback_layers = [
+            layer
+            for layer in layers
+            if not any(
+                remote_id and remote_id != o_referenced_layer_id
+                for remote_id in (
+                    layer.customProperty("QFieldSync/remoteLayerId"),
+                    layer.customProperty("remoteLayerId"),
+                )
+            )
+        ]
+        o_source = o_layer_data["source"]
+        o_name = o_layer_data["name"]
+        fallback_matchers = (
+            lambda layer: (
+                bool(o_source)
+                and bool(o_name)
+                and layer.customProperty("remoteSource") == o_source
+                and layer.name() == o_name
+            ),
+            lambda layer: (
+                bool(o_source) and layer.customProperty("remoteSource") == o_source
+            ),
+            lambda layer: bool(o_name) and layer.name() == o_name,
+        )
+        for matcher in fallback_matchers:
+            for layer in fallback_layers:
+                if matcher(layer):
+                    return layer.id()
+
+        return None
+
     def post_process_value_relation_fields(
         self, e_layer: QgsVectorLayer, o_field: QgsField
     ):
         project = QgsProject.instance()
         o_ews = o_field.editorWidgetSetup()
         o_widget_config = o_ews.config()
-        o_referenced_layer_id = o_widget_config["Layer"]
+        o_referenced_layer_id = o_widget_config.get("Layer")
 
         if o_referenced_layer_id not in self.__layer_data_by_id:
             e_referenced_layer = QgsValueRelationFieldFormatter.resolveLayer(
@@ -548,8 +605,10 @@ class OfflineConverter(QObject):
             )
 
             if e_referenced_layer:
-                o_referenced_layer_id = e_referenced_layer.customProperty(
-                    "remoteLayerId"
+                o_referenced_layer_id = (
+                    e_referenced_layer.customProperty("QFieldSync/remoteLayerId")
+                    or e_referenced_layer.customProperty("remoteLayerId")
+                    or e_referenced_layer.id()
                 )
 
         # yet another check whether value relation resolver succeeded
@@ -562,19 +621,9 @@ class OfflineConverter(QObject):
             )
             return
 
-        e_referenced_layer_id = None
-        for layer in project.mapLayers().values():
-            o_layer_data = self.__layer_data_by_id[o_referenced_layer_id]
-
-            if layer.customProperty("remoteSource") == o_layer_data["source"]:
-                #  First try strict matching: the offline layer should have a "remoteSource" property
-                e_referenced_layer_id = layer.id()
-                break
-
-            if layer.name() == o_layer_data["name"]:
-                #  If that did not work, go with loose matching
-                e_referenced_layer_id = layer.id()
-                break
+        e_referenced_layer_id = self._resolve_exported_layer_id(
+            project, o_referenced_layer_id
+        )
 
         if not e_referenced_layer_id:
             self.warning.emit(
@@ -585,7 +634,7 @@ class OfflineConverter(QObject):
             )
             return
 
-        e_widget_config = o_widget_config
+        e_widget_config = dict(o_widget_config)
         e_widget_config["Layer"] = e_referenced_layer_id
         e_layer.setEditorWidgetSetup(
             e_layer.fields().indexOf(o_field.name()),
