@@ -17,6 +17,7 @@
  ***************************************************************************/
 """
 
+import gc
 import shutil
 import sqlite3
 import tempfile
@@ -41,6 +42,7 @@ from qgis.core import (
     QgsVectorFileWriter,
     QgsVectorLayer,
 )
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QThreadPool
 from qgis.testing import start_app
 
 from libqfieldsync.offline_converter import OfflineConverter
@@ -91,6 +93,16 @@ class OfflineConverterBasemapTest(unittest.TestCase):
         if registry.createAlgorithmById("native:tilesxyzmbtiles") is None:
             registry.addProvider(QgsNativeAlgorithms())
 
+    @classmethod
+    def tearDownClass(cls):
+        QThreadPool.globalInstance().waitForDone()
+        QgsProject.instance().clear()
+        gc.collect()
+        QCoreApplication.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QgsCoordinateTransform.invalidateCache()
+        QgsCoordinateReferenceSystem.invalidateCache()
+
     def setUp(self):
         QgsProject.instance().clear()
         self.source_dir = Path(tempfile.mkdtemp())
@@ -98,6 +110,9 @@ class OfflineConverterBasemapTest(unittest.TestCase):
 
     def tearDown(self):
         QgsProject.instance().clear()
+        gc.collect()
+        QCoreApplication.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         shutil.rmtree(self.source_dir)
         shutil.rmtree(self.target_dir)
 
