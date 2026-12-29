@@ -40,6 +40,7 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsRectangle,
+    QgsReferencedRectangle,
     QgsValueRelationFieldFormatter,
     QgsVectorLayer,
 )
@@ -630,7 +631,7 @@ class OfflineConverter(QObject):
             )
             return False
 
-        extent = basemap_extent
+        extent = QgsReferencedRectangle(basemap_extent, self.area_of_interest_crs)
         base_map_type = self._project_config.base_map_type
         if base_map_type == BaseMapType.SINGLE_LAYER:
             if not self._project_config.base_map_layer.strip():
@@ -652,13 +653,6 @@ class OfflineConverter(QObject):
                     ).format(self._project_config.base_map_layer),
                 )
                 return False
-
-            # we need to transform the extent to match the one of the selected layer
-            extent = QgsCoordinateTransform(
-                QgsCoordinateReferenceSystem(self.area_of_interest_crs),
-                project.crs(),
-                project,
-            ).transformBoundingBox(basemap_extent)
         elif base_map_type == BaseMapType.MAP_THEME:
             if not project.mapThemeCollection().hasMapTheme(
                 self._project_config.base_map_theme
@@ -676,14 +670,16 @@ class OfflineConverter(QObject):
         return exported_mbtiles
 
     def _export_basemap_as_mbtiles(
-        self, extent: QgsRectangle, base_map_type: BaseMapType
+        self,
+        extent: Union[QgsRectangle, QgsReferencedRectangle],
+        base_map_type: BaseMapType,
     ) -> bool:
         """
         Exports a basemap to mbtiles format.
         This method handles several zoom levels.
 
         Args:
-            extent (QgsRectangle): extent of the area of interest
+            extent (Union[QgsRectangle, QgsReferencedRectangle]): extent of the area of interest
             base_map_type (BaseMapType): basemap type (layer or theme)
 
         Returns:
@@ -698,6 +694,12 @@ class OfflineConverter(QObject):
 
         basemap_export_path = self._export_filename.with_name("basemap.mbtiles")
 
+        current_project = QgsProject.instance()
+        if (
+            not isinstance(extent, QgsReferencedRectangle) or not extent.crs().isValid()
+        ) and current_project.crs().isValid():
+            extent = QgsReferencedRectangle(extent, current_project.crs())
+
         params = {
             "EXTENT": extent,
             "ZOOM_MIN": self._project_config.base_map_tiles_min_zoom_level,
@@ -707,7 +709,6 @@ class OfflineConverter(QObject):
         }
 
         # clone current QGIS project
-        current_project = QgsProject.instance()
         cloned_project = QgsProject(
             parent=current_project.parent(), capabilities=current_project.capabilities()
         )
