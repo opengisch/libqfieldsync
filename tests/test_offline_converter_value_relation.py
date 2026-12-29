@@ -26,6 +26,7 @@ from types import SimpleNamespace
 from typing import Any, Optional
 
 from qgis.core import (
+    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsEditorWidgetSetup,
     QgsFeature,
@@ -36,6 +37,7 @@ from qgis.core import (
     QgsVectorFileWriter,
     QgsVectorLayer,
 )
+from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QMetaType
 from qgis.testing import start_app
 
@@ -92,10 +94,12 @@ class OfflineConverterValueRelationTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         QgsProject.instance().clear()
+        for widget in QgsApplication.allWidgets():
+            if isinstance(widget, QgsMapCanvas):
+                widget.waitWhileRendering()
+
         gc.collect()
-        QCoreApplication.processEvents()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-        QgsCoordinateReferenceSystem.invalidateCache()
 
     def setUp(self):
         QgsProject.instance().clear()
@@ -105,7 +109,6 @@ class OfflineConverterValueRelationTest(unittest.TestCase):
     def tearDown(self):
         QgsProject.instance().clear()
         gc.collect()
-        QCoreApplication.processEvents()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         shutil.rmtree(self.source_dir, ignore_errors=True)
         shutil.rmtree(self.target_dir, ignore_errors=True)
